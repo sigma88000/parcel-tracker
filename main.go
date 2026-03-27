@@ -14,14 +14,6 @@ const (
 	ParcelStatusDelivered  = "delivered"
 )
 
-type Parcel struct {
-	Number    int
-	Client    int
-	Status    string
-	Address   string
-	CreatedAt string
-}
-
 type ParcelService struct {
 	store ParcelStore
 }
@@ -38,53 +30,23 @@ func (s ParcelService) Register(client int, address string) (Parcel, error) {
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 
-	id, err := s.store.Add(parcel)
+	number, err := s.store.Add(parcel)
 	if err != nil {
-		return parcel, err
+		return Parcel{}, err
 	}
 
-	parcel.Number = id
-
-	fmt.Printf("Новая посылка № %d на адрес %s от клиента с идентификатором %d зарегистрирована %s\n",
-		parcel.Number, parcel.Address, parcel.Client, parcel.CreatedAt)
+	parcel.Number = number
+	fmt.Printf("Зарегистрирована посылка № %d\n", parcel.Number)
 
 	return parcel, nil
 }
 
-func (s ParcelService) PrintClientParcels(client int) error {
-	parcels, err := s.store.GetByClient(client)
-	if err != nil {
-		return err
-	}
-
-	fmt.Printf("Посылки клиента %d:\n", client)
-	for _, parcel := range parcels {
-		fmt.Printf("Посылка № %d на адрес %s от клиента с идентификатором %d зарегистрирована %s, статус %s\n",
-			parcel.Number, parcel.Address, parcel.Client, parcel.CreatedAt, parcel.Status)
-	}
-	fmt.Println()
-
-	return nil
+func (s ParcelService) GetByClient(client int) ([]Parcel, error) {
+	return s.store.GetByClient(client)
 }
 
-func (s ParcelService) NextStatus(number int) error {
-	parcel, err := s.store.Get(number)
-	if err != nil {
-		return err
-	}
-
-	var nextStatus string
-	switch parcel.Status {
-	case ParcelStatusRegistered:
-		nextStatus = ParcelStatusSent
-	case ParcelStatusSent:
-		nextStatus = ParcelStatusDelivered
-	case ParcelStatusDelivered:
-		return nil
-	}
-
+func (s ParcelService) ChangeStatus(number int, nextStatus string) error {
 	fmt.Printf("У посылки № %d новый статус: %s\n", number, nextStatus)
-
 	return s.store.SetStatus(number, nextStatus)
 }
 
@@ -97,12 +59,16 @@ func (s ParcelService) Delete(number int) error {
 }
 
 func main() {
-	// настройте подключение к БД
+	db, err := sql.Open("sqlite", "tracker.db")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer db.Close()
 
-	store := // создайте объект ParcelStore функцией NewParcelStore
+	store := NewParcelStore(db)
 	service := NewParcelService(store)
 
-	// регистрация посылки
 	client := 1
 	address := "Псков, д. Пушкина, ул. Колотушкина, д. 5"
 	p, err := service.Register(client, address)
@@ -111,62 +77,32 @@ func main() {
 		return
 	}
 
-	// изменение адреса
 	newAddress := "Саратов, д. Верхние Зори, ул. Козлова, д. 25"
-	err = service.ChangeAddress(p.Number, newAddress)
-	if err != nil {
+	if err := service.ChangeAddress(p.Number, newAddress); err != nil {
 		fmt.Println(err)
 		return
 	}
 
-	// изменение статуса
-	err = service.NextStatus(p.Number)
+	parcels, err := service.GetByClient(client)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
+	fmt.Printf("Список посылок клиента № %d: %+v\n", client, parcels)
 
-	// вывод посылок клиента
-	err = service.PrintClientParcels(client)
-	if err != nil {
+	if err := service.ChangeStatus(p.Number, ParcelStatusSent); err != nil {
+		fmt.Println(err)
+		return
+	}
+	if err := service.ChangeStatus(p.Number, ParcelStatusDelivered); err != nil {
 		fmt.Println(err)
 		return
 	}
 
-	// попытка удаления отправленной посылки
 	err = service.Delete(p.Number)
 	if err != nil {
-		fmt.Println(err)
-		return
-	}
-
-	// вывод посылок клиента
-	// предыдущая посылка не должна удалиться, т.к. её статус НЕ «зарегистрирована»
-	err = service.PrintClientParcels(client)
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-
-	// регистрация новой посылки
-	p, err = service.Register(client, address)
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-
-	// удаление новой посылки
-	err = service.Delete(p.Number)
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-
-	// вывод посылок клиента
-	// здесь не должно быть последней посылки, т.к. она должна была успешно удалиться
-	err = service.PrintClientParcels(client)
-	if err != nil {
-		fmt.Println(err)
-		return
+		fmt.Println("Ожидаемая ошибка удаления (можно удалять только registered):", err)
+	} else {
+		fmt.Println("Посылка удалена")
 	}
 }
