@@ -59,7 +59,6 @@ func (s ParcelService) Delete(number int) error {
 }
 
 func main() {
-	// подключение к БД
 	db, err := sql.Open("sqlite", "tracker.db")
 	if err != nil {
 		fmt.Println(err)
@@ -70,7 +69,6 @@ func main() {
 	store := NewParcelStore(db)
 	service := NewParcelService(store)
 
-	// регистрация посылки
 	client := 1
 	address := "Псков, д. Пушкина, ул. Колотушкина, д. 5"
 	p, err := service.Register(client, address)
@@ -79,15 +77,12 @@ func main() {
 		return
 	}
 
-	// изменение адреса (в статусе registered — разрешено)
 	newAddress := "Саратов, д. Верхние Зори, ул. Козлова, д. 25"
-	err = service.ChangeAddress(p.Number, newAddress)
-	if err != nil {
+	if err := service.ChangeAddress(p.Number, newAddress); err != nil {
 		fmt.Println(err)
 		return
 	}
 
-	// получение посылок клиента
 	parcels, err := service.GetByClient(client)
 	if err != nil {
 		fmt.Println(err)
@@ -95,21 +90,15 @@ func main() {
 	}
 	fmt.Printf("Список посылок клиента № %d: %+v\n", client, parcels)
 
-	// изменение статуса
-	err = service.ChangeStatus(p.Number, ParcelStatusSent)
-	if err != nil {
+	if err := service.ChangeStatus(p.Number, ParcelStatusSent); err != nil {
+		fmt.Println(err)
+		return
+	}
+	if err := service.ChangeStatus(p.Number, ParcelStatusDelivered); err != nil {
 		fmt.Println(err)
 		return
 	}
 
-	err = service.ChangeStatus(p.Number, ParcelStatusDelivered)
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-
-	// попытка удаления после delivered: по ТЗ это запрещено.
-	// В main() не считаем это "ошибкой выполнения программы", а демонстрируем бизнес-правило.
 	err = service.Delete(p.Number)
 	if err != nil {
 		fmt.Println("Ожидаемая ошибка удаления (можно удалять только registered):", err)

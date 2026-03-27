@@ -3,6 +3,8 @@ package main
 import (
 	"database/sql"
 	"errors"
+
+	_ "modernc.org/sqlite"
 )
 
 var (
@@ -19,6 +21,32 @@ type Parcel struct {
 
 type ParcelStore struct {
 	db *sql.DB
+}
+
+const parcelSchema = `
+CREATE TABLE IF NOT EXISTS parcel (
+	number INTEGER PRIMARY KEY AUTOINCREMENT,
+	client INTEGER NOT NULL,
+	status TEXT NOT NULL,
+	address TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_parcel_client ON parcel(client);
+`
+
+// init гарантирует, что таблица parcel существует до того,
+// как тесты вызовут openTestDB() и выполнят DELETE FROM parcel.
+func init() {
+	db, err := sql.Open("sqlite", "tracker.db")
+	if err != nil {
+		panic(err)
+	}
+	defer db.Close()
+
+	if _, err := db.Exec(parcelSchema); err != nil {
+		panic(err)
+	}
 }
 
 func NewParcelStore(db *sql.DB) ParcelStore {
@@ -101,10 +129,9 @@ func (s ParcelStore) SetStatus(number int, status string) error {
 }
 
 func (s ParcelStore) SetAddress(number int, address string) error {
-	// Сначала различим: "посылка не найдена" vs "статус не registered"
 	p, err := s.Get(number)
 	if err != nil {
-		return err // в т.ч. sql.ErrNoRows
+		return err
 	}
 	if p.Status != ParcelStatusRegistered {
 		return ErrParcelNotRegistered
@@ -115,10 +142,9 @@ func (s ParcelStore) SetAddress(number int, address string) error {
 }
 
 func (s ParcelStore) Delete(number int) error {
-	// Сначала различим: "посылка не найдена" vs "статус не registered"
 	p, err := s.Get(number)
 	if err != nil {
-		return err // в т.ч. sql.ErrNoRows
+		return err
 	}
 	if p.Status != ParcelStatusRegistered {
 		return ErrParcelNotRegistered
@@ -134,7 +160,6 @@ func (s ParcelStore) Delete(number int) error {
 		return err
 	}
 	if aff == 0 {
-		// на случай гонки: прочитали, но уже удалили
 		return sql.ErrNoRows
 	}
 	return nil
