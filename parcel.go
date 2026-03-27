@@ -129,28 +129,12 @@ func (s ParcelStore) SetStatus(number int, status string) error {
 }
 
 func (s ParcelStore) SetAddress(number int, address string) error {
-	p, err := s.Get(number)
-	if err != nil {
-		return err
-	}
-	if p.Status != ParcelStatusRegistered {
-		return ErrParcelNotRegistered
-	}
-
-	_, err = s.db.Exec(`UPDATE parcel SET address = ? WHERE number = ?`, address, number)
-	return err
-}
-
-func (s ParcelStore) Delete(number int) error {
-	p, err := s.Get(number)
-	if err != nil {
-		return err
-	}
-	if p.Status != ParcelStatusRegistered {
-		return ErrParcelNotRegistered
-	}
-
-	r, err := s.db.Exec(`DELETE FROM parcel WHERE number = ?`, number)
+	r, err := s.db.Exec(
+		`UPDATE parcel
+		 SET address = ?
+		 WHERE number = ? AND status = ?`,
+		address, number, ParcelStatusRegistered,
+	)
 	if err != nil {
 		return err
 	}
@@ -160,7 +144,28 @@ func (s ParcelStore) Delete(number int) error {
 		return err
 	}
 	if aff == 0 {
-		return sql.ErrNoRows
+		return ErrParcelNotRegistered
+	}
+
+	return nil
+}
+
+func (s ParcelStore) Delete(number int) error {
+	r, err := s.db.Exec(
+		`DELETE FROM parcel
+		 WHERE number = ? AND status = ?`,
+		number, ParcelStatusRegistered,
+	)
+	if err != nil {
+		return err
+	}
+
+	aff, err := r.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if aff == 0 {
+		return ErrParcelNotRegistered
 	}
 	return nil
 }

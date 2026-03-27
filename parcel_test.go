@@ -63,11 +63,9 @@ func TestAddGetDelete(t *testing.T) {
 	stored, err := store.Get(id)
 	require.NoError(t, err)
 
-	require.Equal(t, id, stored.Number)
-	require.Equal(t, parcel.Client, stored.Client)
-	require.Equal(t, parcel.Status, stored.Status)
-	require.Equal(t, parcel.Address, stored.Address)
-	require.Equal(t, parcel.CreatedAt, stored.CreatedAt)
+	expected := parcel
+	expected.Number = id
+	require.Equal(t, expected, stored)
 
 	// delete
 	err = store.Delete(id)
@@ -100,7 +98,11 @@ func TestSetAddress(t *testing.T) {
 	// check
 	stored, err := store.Get(id)
 	require.NoError(t, err)
-	require.Equal(t, newAddress, stored.Address)
+
+	expected := parcel
+	expected.Number = id
+	expected.Address = newAddress
+	require.Equal(t, expected, stored)
 }
 
 // TestSetStatus проверяет обновление статуса
@@ -124,7 +126,11 @@ func TestSetStatus(t *testing.T) {
 	// check
 	stored, err := store.Get(id)
 	require.NoError(t, err)
-	require.Equal(t, ParcelStatusSent, stored.Status)
+
+	expected := parcel
+	expected.Number = id
+	expected.Status = ParcelStatusSent
+	require.Equal(t, expected, stored)
 }
 
 // TestGetByClient проверяет получение посылок по идентификатору клиента
@@ -168,10 +174,6 @@ func TestGetByClient(t *testing.T) {
 		orig, ok := parcelMap[p.Number]
 		require.True(t, ok, "parcel number %d not found in map", p.Number)
 
-		require.Equal(t, orig.Number, p.Number)
-		require.Equal(t, orig.Client, p.Client)
-		require.Equal(t, orig.Status, p.Status)
-		require.Equal(t, orig.Address, p.Address)
-		require.Equal(t, orig.CreatedAt, p.CreatedAt)
+		require.Equal(t, orig, p)
 	}
 }
